@@ -10,30 +10,10 @@ server. Once registered, Mesh forwards requests directly to that server.
 
 ## Compatibility
 
-Adapter **0.2.0 targets Mesh 0.76.0 / plugin protocol 3**, using the SDK pinned
-to that Mesh release commit. Adapter **0.1.2 uses protocol 2** and cannot start
-on Mesh 0.76.0: it fails with `uses protocol 2, host uses 3`.
-
-The unversioned install command selects the latest published GitHub release,
-not a host-compatible version automatically. To select this release explicitly:
-
-```bash
-mesh-llm plugins install Mesh-LLM/openai-endpoint@0.2.0
-```
-
-Existing installs can use `mesh-llm plugins update openai-endpoint` once 0.2.0
-is published. If you used a source `command` override, remove it to use the
-installed package, then restart your Mesh instance. A source build remains an
-option before the release assets are available.
-
-Protocol-2 hosts need the older adapter, pinned explicitly:
-
-```bash
-mesh-llm plugins install Mesh-LLM/openai-endpoint@0.1.2
-```
-
-Do not bypass the host's protocol check. Protocol-3 releases are
-not compatible with protocol-2 hosts.
+This adapter uses Mesh plugin protocol 3. The settings form below requires a
+Mesh host that passes plugin settings at initialization and an installed
+adapter archive that includes `plugin-manifest.json`. For older Mesh hosts,
+use a matching earlier release and follow that release’s configuration guide.
 
 ## Quick start: share your existing server
 
@@ -97,6 +77,8 @@ mode = "on_demand"
 
 [[plugin]]
 name = "openai-endpoint"
+
+[plugin.settings]
 url = "http://127.0.0.1:11434/v1"
 ```
 
@@ -238,24 +220,19 @@ certification for every named provider, platform, streaming or authentication mo
 
 ## Build from source
 
-For Mesh 0.76.0, build this protocol-3 source using Rust and Git:
+Build and install an archive so Mesh can load the package schema:
 
 ```bash
-git clone --branch v0.2.0 https://github.com/Mesh-LLM/openai-endpoint.git
-cd openai-endpoint
 cargo build --release --locked
+mkdir -p dist/openai-endpoint
+cp target/release/openai-endpoint plugin.toml dist/openai-endpoint/
+dist/openai-endpoint/openai-endpoint --print-package-manifest > dist/openai-endpoint/plugin-manifest.json
+tar -czf dist/openai-endpoint-local.tar.gz -C dist openai-endpoint
+mesh-llm plugins install --archive dist/openai-endpoint-local.tar.gz --name openai-endpoint
 ```
 
-Set `command` to the absolute path of that binary in the **same** plugin entry
-from step 3, alongside `name` and `url`:
-
-```toml
-command = "/absolute/path/to/openai-endpoint/target/release/openai-endpoint"
-```
-
-Do not add a second plugin entry. Keep that binary in place while it is configured.
-The config URL is passed as `MESH_LLM_PLUGIN_URL`; if neither config nor environment
-sets it, the adapter defaults to `http://localhost:8000/v1`.
+The plugin defaults to `http://localhost:8000/v1` when neither the settings
+nor the legacy launch environment supplies a URL.
 
 ## Development checks
 
@@ -277,3 +254,4 @@ Each archive contains:
 
 - `openai-endpoint/openai-endpoint`
 - `openai-endpoint/plugin.toml`
+- `openai-endpoint/plugin-manifest.json`

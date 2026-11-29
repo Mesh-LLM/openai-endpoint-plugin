@@ -15,7 +15,7 @@ async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_openai-endpoint"))
         .env("MESH_LLM_PLUGIN_ENDPOINT", &socket)
         .env("MESH_LLM_PLUGIN_TRANSPORT", "unix")
-        .env("MESH_LLM_PLUGIN_URL", "http://127.0.0.1:8000/v1")
+        .env_remove("MESH_LLM_PLUGIN_URL")
         .kill_on_drop(true)
         .spawn()?;
 
@@ -35,6 +35,8 @@ async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
                         host_version: "0.76.0".into(),
                         host_info_json: "{}".into(),
                         mesh_visibility: proto::MeshVisibility::Private as i32,
+                        settings_json: r#"{"url":"http://127.0.0.1:8001/v1"}"#.into(),
+                        ..Default::default()
                     },
                 )),
             },
@@ -61,7 +63,7 @@ async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
         );
         let endpoint = &manifest.endpoints[0];
         anyhow::ensure!(
-            endpoint.address.as_deref() == Some("http://127.0.0.1:8000/v1"),
+            endpoint.address.as_deref() == Some("http://127.0.0.1:8001/v1"),
             "configured endpoint URL was not propagated"
         );
         anyhow::ensure!(!endpoint.managed_by_plugin, "must not manage the upstream");
