@@ -277,3 +277,7 @@ Each archive contains:
 
 - `openai-endpoint/openai-endpoint`
 - `openai-endpoint/plugin.toml`
+
+The same guidance is published as a browsable site in [docs-site](docs-site/).
+Run `npm run dev` from that directory to preview it locally and `npm run
+build` to generate the static output.

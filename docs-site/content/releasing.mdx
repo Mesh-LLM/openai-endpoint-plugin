@@ -1,0 +1,62 @@
+---
+title: Releasing
+description: CI gates and the tag-driven release workflow with five-platform archives.
+---
+
+# Releasing
+
+Two GitHub Actions workflows ship in the repository.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull
+request:
+
+- Formatting, Clippy (`--locked`, `-D warnings`), tests, and builds on Linux
+  (x86-64, ARM64), macOS 15, and Windows (x86-64, ARM64).
+- An **E2E openai-endpoint** job that downloads a pinned llama.cpp server and
+  the SmolLM2-135M-Instruct GGUF, serves it at `http://127.0.0.1:8000/v1`,
+  and runs the opt-in `e2e_llama_server_answers_openai_requests` test against
+  it.
+
+The version-compatibility contract is pinned in tests, not just prose:
+`src/lib.rs` asserts the SDK's `PROTOCOL_VERSION` is 3 and preserves the
+`openai-endpoint` install identity, and `tests/host_protocol.rs` drives a real
+InitializeRequest/Response handshake against the executable over a Unix
+socket, checking the protocol version, the plugin id, the single unmanaged
+endpoint, and that the configured URL propagates. Keep these green whenever
+you bump the SDK.
+
+## Release
+
+Push a `v*` tag — or dispatch the Release workflow with a version input — and
+`.github/workflows/release.yml` builds, tests, and packages five targets:
+
+| Target | Runner | Archive |
+| --- | --- | --- |
+| `linux-x86_64` | `ubuntu-latest` | `.tar.gz` |
+| `linux-aarch64` | `ubuntu-24.04-arm` | `.tar.gz` |
+| `macos-aarch64` | `macos-14` | `.tar.gz` |
+| `windows-x86_64` | `windows-latest` | `.zip` |
+| `windows-aarch64` | `windows-11-arm` | `.zip` |
+
+Each target uploads two archives, following the same contract as
+`Mesh-LLM/blackboard`: a stable-named one
+(`openai-endpoint-<target>.tar.gz` or `.zip`) and a versioned one
+(`openai-endpoint-<version>-<target>.…`). Both contain
+`openai-endpoint/openai-endpoint` (`.exe` on Windows) and
+`openai-endpoint/plugin.toml`, so an extracted directory is immediately
+usable. The publish job attaches every archive to the GitHub release.
+
+## Checklist for a release
+
+1. Bump `version` in `plugin.toml` and `Cargo.toml` together (both are 0.2.0
+   today).
+2. If you updated the `mesh-llm-plugin` SDK pin, re-check the protocol
+   contract against the target Mesh release before tagging — the tests in
+   `src/lib.rs` and `tests/host_protocol.rs` are the gate.
+3. Tag and push: `git tag v0.2.1 && git push origin v0.2.1` (or dispatch the
+   workflow with the version input).
+4. Watch the Release workflow; all five targets must go green.
+5. Confirm the release page lists both archive names per target, then update
+   the compatibility notes in the repository `README.md` and this site.
