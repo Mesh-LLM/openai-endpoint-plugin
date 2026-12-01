@@ -81,6 +81,7 @@ jobs:
           mkdir -p dist/openai-endpoint
           cp "target/release/${{ matrix.binary }}" dist/openai-endpoint/openai-endpoint
           cp plugin.toml dist/openai-endpoint/plugin.toml
+          dist/openai-endpoint/openai-endpoint --print-package-manifest > dist/openai-endpoint/plugin-manifest.json
           tar -czf "$stable_archive" -C dist openai-endpoint
           cp "$stable_archive" "$versioned_archive"
 
@@ -94,6 +95,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/openai-endpoint | Out-Null
           Copy-Item "target/release/${{ matrix.binary }}" "dist/openai-endpoint/openai-endpoint.exe"
           Copy-Item plugin.toml "dist/openai-endpoint/plugin.toml"
+          & "dist/openai-endpoint/openai-endpoint.exe" --print-package-manifest | Set-Content -Encoding utf8NoBOM "dist/openai-endpoint/plugin-manifest.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "dist/openai-endpoint" -DestinationPath $stableArchive
           Copy-Item $stableArchive $versionedArchive
 

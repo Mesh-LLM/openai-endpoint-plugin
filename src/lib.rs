@@ -1,6 +1,10 @@
-use anyhow::Result;
+mod endpoint_settings;
+
+use anyhow::{Context, Result};
 use mesh_llm_plugin::{
-    PluginMetadata, PluginRuntime, PluginStartupPolicy, capability, plugin_server_info,
+    Plugin, PluginContext, PluginError, PluginInitializeRequest, PluginMetadata, PluginResult,
+    PluginRuntime, PluginStartupPolicy, SimplePlugin, async_trait, capability, plugin_server_info,
+    proto,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -15,13 +19,12 @@ fn base_url() -> String {
         .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
 }
 
-fn build_plugin(name: String) -> mesh_llm_plugin::SimplePlugin {
-    let base_url = base_url();
+fn build_plugin(name: String, base_url: String) -> mesh_llm_plugin::SimplePlugin {
     let health_url = base_url.clone();
 
     mesh_llm_plugin::plugin! {
         metadata: PluginMetadata::new(
-            name,
+            name.clone(),
             VERSION,
             plugin_server_info(
                 "mesh-openai-endpoint",
@@ -29,7 +32,7 @@ fn build_plugin(name: String) -> mesh_llm_plugin::SimplePlugin {
                 "External Model Endpoint",
                 "Routes inference to an external OpenAI-compatible server (vLLM, TGI, Ollama, etc.).",
                 Some(
-                    "Set MESH_LLM_PLUGIN_URL to point at any server \
+                    "Set url under [plugin.settings] to point at a server \
                      that speaks the OpenAI /v1/chat/completions API.",
                 ),
             ),
@@ -39,6 +42,7 @@ fn build_plugin(name: String) -> mesh_llm_plugin::SimplePlugin {
             capability("endpoint:inference"),
             capability("endpoint:inference/openai_compatible"),
         ],
+        config: [endpoint_settings::url_schema(&name)],
         inference: [
             mesh_llm_plugin::inference::openai_http(PLUGIN_ID, base_url.clone())
                 .managed_by_plugin(false),
@@ -50,16 +54,104 @@ fn build_plugin(name: String) -> mesh_llm_plugin::SimplePlugin {
     }
 }
 
+#[derive(Clone)]
+struct EndpointPlugin {
+    name: String,
+    plugin: Option<SimplePlugin>,
+}
+
+#[async_trait]
+impl Plugin for EndpointPlugin {
+    fn plugin_id(&self) -> &str {
+        &self.name
+    }
+
+    fn plugin_version(&self) -> String {
+        VERSION.to_owned()
+    }
+
+    fn server_info(&self) -> rmcp::model::ServerConfig {
+        self.plugin
+            .as_ref()
+            .map(Plugin::server_info)
+            .unwrap_or_default()
+    }
+
+    fn capabilities(&self) -> Vec<String> {
+        self.plugin
+            .as_ref()
+            .map(Plugin::capabilities)
+            .unwrap_or_default()
+    }
+
+    fn manifest(&self) -> Option<proto::PluginManifest> {
+        self.plugin
+            .as_ref()
+            .and_then(Plugin::manifest)
+            .or_else(|| Some(endpoint_settings::package_manifest(&self.name)))
+    }
+
+    async fn initialize(
+        &mut self,
+        request: PluginInitializeRequest,
+        _context: &mut PluginContext<'_>,
+    ) -> PluginResult<()> {
+        if self.plugin.is_some() {
+            return Err(PluginError::invalid_request(
+                "endpoint is already initialized",
+            ));
+        }
+        let url = endpoint_settings::configured_url(&request.settings_json)
+            .map_err(|error| PluginError::invalid_request(error.to_string()))?;
+        self.plugin = Some(build_plugin(
+            self.name.clone(),
+            url.unwrap_or_else(base_url),
+        ));
+        Ok(())
+    }
+
+    async fn on_initialized(&mut self, context: &mut PluginContext<'_>) -> Result<()> {
+        self.plugin
+            .as_mut()
+            .context("endpoint is not initialized")?
+            .on_initialized(context)
+            .await
+    }
+
+    async fn health(&mut self, context: &mut PluginContext<'_>) -> Result<String> {
+        self.plugin
+            .as_mut()
+            .context("endpoint is not initialized")?
+            .health(context)
+            .await
+    }
+}
+
 async fn run_plugin(name: String) -> Result<()> {
-    PluginRuntime::run(build_plugin(name)).await
+    PluginRuntime::run(EndpointPlugin { name, plugin: None }).await
 }
 
 pub fn run_main() -> i32 {
+    let name = std::env::var("MESH_LLM_PLUGIN_NAME").unwrap_or_else(|_| PLUGIN_ID.to_owned());
+    if std::env::args().nth(1).as_deref() == Some("--print-package-manifest") {
+        return match mesh_llm_plugin::package_manifest_json(&endpoint_settings::package_manifest(
+            &name,
+        )) {
+            Ok(json) => {
+                println!("{json}");
+                0
+            }
+            Err(error) => {
+                eprintln!("{error:#}");
+                1
+            }
+        };
+    }
     let mut builder = tokio::runtime::Builder::new_multi_thread();
     builder.enable_all();
     let runtime = builder.build().expect("build tokio runtime");
     runtime.block_on(async move {
-        match run_plugin(PLUGIN_ID.to_string()).await {
+        match run_plugin(name).await {
             Ok(()) => 0,
             Err(err) => {
                 eprintln!("{err:#}");
@@ -74,7 +166,6 @@ pub fn run_main() -> i32 {
 mod tests {
     use super::*;
     use anyhow::{Context, bail};
-    use mesh_llm_plugin::Plugin;
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -83,7 +174,7 @@ mod tests {
         // The published 0.1.2 adapter used protocol 2 and could install but not
         // initialize on Mesh 0.76. Updating the SDK must preserve this contract.
         assert_eq!(mesh_llm_plugin::PROTOCOL_VERSION, 3);
-        let plugin = build_plugin(PLUGIN_ID.to_string());
+        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url());
         assert_eq!(plugin.plugin_id(), "openai-endpoint");
         let info = serde_json::to_value(plugin.server_info()).expect("server info");
         assert_eq!(info["serverInfo"]["title"], "External Model Endpoint");
@@ -91,7 +182,7 @@ mod tests {
 
     #[test]
     fn manifest_declares_external_openai_endpoint() {
-        let plugin = build_plugin(PLUGIN_ID.to_string());
+        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url());
         let manifest = plugin.manifest().expect("manifest");
 
         assert!(
@@ -111,8 +202,8 @@ mod tests {
             return Ok(());
         }
 
-        let base_url = std::env::var("MESH_LLM_PLUGIN_URL").unwrap_or_else(|_| base_url());
-        let plugin = build_plugin(PLUGIN_ID.to_string());
+        let base_url = base_url();
+        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url.clone());
         let manifest = plugin.manifest().context("plugin manifest")?;
         let endpoint = manifest
             .endpoints
