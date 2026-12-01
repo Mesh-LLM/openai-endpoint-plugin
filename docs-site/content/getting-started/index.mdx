@@ -51,7 +51,7 @@ is not guaranteed to match your host's plugin protocol. Check
 [compatibility](/getting-started/install/) before relying on it, and pin the
 version explicitly if you need a specific release.
 
-## 3. Set the URL once
+## 3. Configure your upstream
 
 Create `~/.mesh-llm/config.toml` if absent, or edit your existing file. For
 Ollama:
@@ -62,13 +62,15 @@ mode = "on_demand"
 
 [[plugin]]
 name = "openai-endpoint"
+
+[plugin.settings]
 url = "http://127.0.0.1:11434/v1"
 ```
 
-For vLLM or LM Studio change **only the URL** to the value from the table.
-Merge into an existing `[runtime]` section and existing `openai-endpoint`
-entry — do not append duplicate tables. No `[[models]]` entry is needed for
-the provider: Mesh discovers its models from the upstream's `/v1/models`.
+For vLLM or LM Studio, use the corresponding URL from the table. To share
+more than one server, use the [multiple-upstream example](/configuration/#multiple-upstreams).
+Reuse your existing `[runtime]` section and `openai-endpoint` entry. Mesh
+discovers each provider’s models directly from its `/v1/models`.
 
 ## 4. Serve and check
 

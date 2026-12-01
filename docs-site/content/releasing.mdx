@@ -23,9 +23,9 @@ The version-compatibility contract is pinned in tests, not just prose:
 `src/lib.rs` asserts the SDK's `PROTOCOL_VERSION` is 3 and preserves the
 `openai-endpoint` install identity, and `tests/host_protocol.rs` drives a real
 InitializeRequest/Response handshake against the executable over a Unix
-socket, checking the protocol version, the plugin id, the single unmanaged
-endpoint, and that the configured URL propagates. Keep these green whenever
-you bump the SDK.
+socket. It checks that the protocol version and plugin ID stay stable and
+that both the single-URL form and the named upstream list register the
+expected endpoints. Keep these tests passing when you bump the SDK.
 
 ## Release
 
@@ -45,8 +45,8 @@ Each target uploads two archives, following the same contract as
 (`openai-endpoint-<target>.tar.gz` or `.zip`) and a versioned one
 (`openai-endpoint-<version>-<target>.…`). Both contain
 `openai-endpoint/openai-endpoint` (`.exe` on Windows) and
-`openai-endpoint/plugin.toml`, so an extracted directory is immediately
-usable. The publish job attaches every archive to the GitHub release.
+`openai-endpoint/plugin.toml`, plus `openai-endpoint/plugin-manifest.json` for
+settings validation. The publish job attaches every archive to the GitHub release.
 
 ## Checklist for a release
 
