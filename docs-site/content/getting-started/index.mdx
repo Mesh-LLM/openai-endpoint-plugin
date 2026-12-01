@@ -1,0 +1,109 @@
+---
+title: Share an existing server
+description: Start your provider, install the plugin, set its URL, and serve through Mesh.
+---
+
+# Share an existing server
+
+The recipe is: **start the server → install the plugin → set its URL → run
+`mesh-llm serve`**. You need no second model download, no GGUF file, and no
+separate share command. These examples assume Mesh and the provider run on the
+same machine, Mesh's default ports (9337 API, 3131 console) are free, and you
+start from a fresh default private-mesh configuration — do not add `--auto` or
+`--publish` for this recipe.
+
+## 1. Start your provider
+
+If your server already works, leave it running and use its existing **HTTP**
+base URL. Otherwise pick a recipe below; install the provider itself using its
+own documentation, since model downloads and hardware requirements belong to
+that provider. The small model names are examples, not required models.
+
+| Provider | Start it | Plugin `url` |
+| --- | --- | --- |
+| Ollama | Start the Ollama app, or run `ollama serve`; in another terminal run `ollama pull llama3.2:1b` (or use a model you already have). | `http://127.0.0.1:11434/v1` |
+| vLLM | On a supported machine: `vllm serve Qwen/Qwen2.5-0.5B-Instruct --host 127.0.0.1 --port 8000` (or substitute your model). | `http://127.0.0.1:8000/v1` |
+| LM Studio | Download and load a chat model, then open **Developer → Start server**, or run `lms server start`. | `http://127.0.0.1:1234/v1` (use the displayed port if it differs) |
+| Other servers | Start your existing TGI, SGLang, Lemonade, or other OpenAI-compatible server using its own instructions. | The server's actual base URL, including any prefix before `/v1` |
+
+For Ollama use `/v1` — its OpenAI-compatible API — not the native `/api`. If
+the server mounts the API elsewhere, copy the full base path. Check the
+provider directly before adding Mesh (Ollama example; change the URL for your
+provider):
+
+```sh
+curl --fail --silent --show-error http://127.0.0.1:11434/v1/models
+```
+
+Expect a JSON `data` array containing at least one model `id`. For this simple
+recipe the endpoint must answer without upstream API-key authentication; keep
+an unauthenticated loopback server private. See
+[Troubleshooting](/troubleshooting/) for the HTTPS and API-key limitations.
+
+## 2. Install the adapter
+
+```sh
+mesh-llm plugins install openai-endpoint
+```
+
+The unversioned command selects the **latest published GitHub release**, which
+is not guaranteed to match your host's plugin protocol. Check
+[compatibility](/getting-started/install/) before relying on it, and pin the
+version explicitly if you need a specific release.
+
+## 3. Set the URL once
+
+Create `~/.mesh-llm/config.toml` if absent, or edit your existing file. For
+Ollama:
+
+```toml
+[runtime]
+mode = "on_demand"
+
+[[plugin]]
+name = "openai-endpoint"
+url = "http://127.0.0.1:11434/v1"
+```
+
+For vLLM or LM Studio change **only the URL** to the value from the table.
+Merge into an existing `[runtime]` section and existing `openai-endpoint`
+entry — do not append duplicate tables. No `[[models]]` entry is needed for
+the provider: Mesh discovers its models from the upstream's `/v1/models`.
+
+## 4. Serve and check
+
+```sh
+mesh-llm serve
+```
+
+Leave it running. In another terminal:
+
+```sh
+curl --fail --silent --show-error http://127.0.0.1:9337/v1/models
+```
+
+Copy an exact `id` from **Mesh's** response into `model` below:
+
+```sh
+curl --fail --silent --show-error http://127.0.0.1:9337/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"REPLACE_WITH_LISTED_ID","messages":[{"role":"user","content":"Say hello."}],"max_tokens":64,"stream":false}'
+```
+
+Success is a completion response with `choices` — not merely a healthy plugin
+process. Your application now uses `http://127.0.0.1:9337/v1` as its OpenAI
+base URL. The provider keeps managing its own models, GPU memory, and process.
+
+## Use it from another machine
+
+On a second machine with Mesh installed, join using the invite token printed
+by the serving node:
+
+```sh
+mesh-llm client --join YOUR_INVITE_TOKEN
+```
+
+Then repeat the two curl checks against that machine's own port 9337. It needs
+neither the endpoint plugin nor a copy of the provider's model, and it never
+connects to the provider's HTTP port directly — only the serving node needs to
+reach the upstream URL. Keep the invite private.
