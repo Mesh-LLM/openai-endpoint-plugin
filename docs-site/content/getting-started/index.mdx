@@ -46,10 +46,9 @@ an unauthenticated loopback server private. See
 mesh-llm plugins install openai-endpoint
 ```
 
-The unversioned command selects the **latest published GitHub release**, which
-is not guaranteed to match your host's plugin protocol. Check
-[compatibility](/getting-started/install/) before relying on it, and pin the
-version explicitly if you need a specific release.
+Install an archive that includes `plugin-manifest.json` before using the
+settings below. If the published release predates plugin-owned settings,
+[build and install an archive from source](/getting-started/install/#build-from-source).
 
 ## 3. Set the URL once
 
@@ -62,6 +61,8 @@ mode = "on_demand"
 
 [[plugin]]
 name = "openai-endpoint"
+
+[plugin.settings]
 url = "http://127.0.0.1:11434/v1"
 ```
 

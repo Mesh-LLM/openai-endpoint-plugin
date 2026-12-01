@@ -22,13 +22,18 @@ Set it in the plugin entry of `~/.mesh-llm/config.toml`:
 ```toml
 [[plugin]]
 name = "openai-endpoint"
+
+[plugin.settings]
 url = "http://127.0.0.1:11434/v1"
 ```
 
-The host passes this value to the adapter as the `MESH_LLM_PLUGIN_URL`
-environment variable. Inside `src/lib.rs` the resolution is: read
-`MESH_LLM_PLUGIN_URL`, trim it, ignore empty values, otherwise fall back to
-the default `http://localhost:8000/v1`.
+Mesh passes `[plugin.settings]` to the adapter at initialization. The adapter
+trims and validates `url` as an absolute HTTP or HTTPS URL with a host. Use
+HTTP for inference forwarding. If `url` is omitted, the adapter falls back to
+an existing nonempty `MESH_LLM_PLUGIN_URL` environment variable, then to
+`http://localhost:8000/v1`. For a new installation, set `url` in the plugin
+settings. See [Install and build](/getting-started/install/) for host and
+package requirements.
 
 Include the path the server actually serves its OpenAI API on — for Ollama
 that is `/v1`, not its native `/api`; if the server mounts the API under a
@@ -43,8 +48,8 @@ the installed package:
 command = "/absolute/path/to/openai-endpoint/target/release/openai-endpoint"
 ```
 
-Keep it in the **same** entry as `name` and `url`; never add a second
-`[[plugin]]` table for the same plugin. Keep the binary in place while it is
+Put `command` directly under `[[plugin]]`, alongside `name` and before the
+`[plugin.settings]` table. Use one `[[plugin]]` entry for the adapter. Keep the binary in place while it is
 configured. Note that `mesh-llm plugins info openai-endpoint` describes the
 installed package, which may not be the executable actually in use while an
 override is set.
@@ -72,5 +77,6 @@ override is set.
 - No `[[models]]` entry is needed for the provider's models — Mesh discovers
   them from the upstream's `/v1/models`.
 - Restart your Mesh instance after changing the plugin URL.
-- If the provider is in Docker or on another host, `127.0.0.1` means the Mesh
-  process's own network namespace, not that other host or container.
+- Use an address reachable from the Mesh process. See
+  [Routing loops and wrong hosts](/troubleshooting/#routing-loops-and-wrong-hosts)
+  for loopback and Docker examples.

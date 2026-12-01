@@ -29,6 +29,8 @@ Start your provider, install the plugin, set its URL once in
 ```toml
 [[plugin]]
 name = "openai-endpoint"
+
+[plugin.settings]
 url = "http://127.0.0.1:11434/v1" # an Ollama server's OpenAI base URL
 ```
 
@@ -38,15 +40,19 @@ mesh-llm serve
 ```
 
 Mesh then exposes its own OpenAI-compatible API at
-`http://127.0.0.1:9337/v1`. [Share an existing server](/getting-started/)
-walks the full recipe, including provider choices and verification.
+`http://127.0.0.1:9337/v1`. This example requires a host that passes plugin
+settings at initialization and an archive with `plugin-manifest.json`.
+[Share an existing server](/getting-started/) walks through installation,
+provider choices, and verification.
 
 ## What the plugin does internally
 
-`src/main.rs` starts a tokio runtime and calls `run_main()` from `src/lib.rs`,
-which:
+`src/main.rs` calls `run_main()` in `src/lib.rs`, which starts the Tokio
+runtime and runs the adapter over plugin protocol 3. At initialization, the
+adapter:
 
-1. Resolves the base URL from `MESH_LLM_PLUGIN_URL`, defaulting to
+1. Reads `url` from the host's plugin settings. If it is omitted, the adapter
+   checks the legacy `MESH_LLM_PLUGIN_URL` environment variable and then uses
    `http://localhost:8000/v1`.
 2. Declares the plugin with the `plugin!` macro: metadata (title
    **External Model Endpoint**), startup policy `Any`, the
@@ -54,8 +60,7 @@ which:
    capabilities, and one inference provider — `openai_http` pointed at the
    configured base URL with `managed_by_plugin(false)`, because the upstream
    server is not the plugin's to manage.
-3. Registers a health hook that reports `base_url=<url>`, and runs the host
-   runtime loop over plugin protocol 3 (Mesh 0.76.0).
+3. Registers a health hook that reports `base_url=<url>`.
 
 Mesh probes the upstream's `/v1/models` and routes chat completions to it
 directly; the adapter never proxies inference traffic. If the runtime errors,
@@ -66,7 +71,8 @@ the process prints the error and exits non-zero.
 | Path | Purpose |
 | --- | --- |
 | `plugin.toml` | Plugin manifest: name, version, description, and the command the host launches. |
-| `src/lib.rs` | URL resolution, the `plugin!` declaration, unit tests, and the opt-in llama.cpp e2e test. |
+| `src/lib.rs` | Plugin initialization, the `plugin!` declaration, and the opt-in llama.cpp end-to-end test. |
+| `src/endpoint_settings.rs` | The URL schema, validation, and package manifest. |
 | `src/main.rs` | Binary entrypoint and exit code handling. |
 | `tests/host_protocol.rs` | Drives a real protocol-3 handshake against the executable over a Unix socket. |
 | `.github/workflows/ci.yml` | Formatting, Clippy, tests, and builds on five OS targets, plus a llama.cpp end-to-end job. |

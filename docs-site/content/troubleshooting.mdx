@@ -48,9 +48,12 @@ or authentication on an existing shared provider.
 
 - Never point the plugin at Mesh's own `9337` endpoint — that creates a
   routing loop.
-- `127.0.0.1` in the URL means the **Mesh process's** network namespace. If
-  the provider is in Docker or on another host, a loopback URL will not reach
-  it.
+- `127.0.0.1` refers to the **Mesh process's** network namespace. If Mesh
+  runs on the Docker host and the provider publishes its port there with
+  `-p 127.0.0.1:11434:11434`, use `http://127.0.0.1:11434/v1`. For a provider
+  in a separate network namespace, loopback works only if its port is made
+  available on Mesh's loopback interface. Otherwise, use a reachable address
+  for the provider. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
 - Use `mesh-llm serve` on the machine sharing the endpoint. `mesh-llm client`
   consumes a mesh; it does not advertise the machine as an inference host, and
   the consumer machine needs no plugin install.
