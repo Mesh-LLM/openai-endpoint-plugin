@@ -67,7 +67,7 @@ mesh-llm plugins install openai-endpoint
 If the compatible release is not yet published, use **Build from source** below
 instead. Do not repeatedly reinstall 0.1.2 on Mesh 0.76.0.
 
-### 3. Set the URL once
+### 3. Configure your upstreams
 
 Create `~/.mesh-llm/config.toml` if absent, or edit your existing file. For Ollama:
 
@@ -82,7 +82,26 @@ name = "openai-endpoint"
 url = "http://127.0.0.1:11434/v1"
 ```
 
-For vLLM or LM Studio, change **only the URL** to the value in the table.
+For one vLLM or LM Studio server, change the URL to the value in the table.
+To share multiple servers, replace `[plugin.settings]` and its `url` with
+one `[[plugin.settings.upstreams]]` block per server within the same plugin entry.
+
+```toml
+[[plugin]]
+name = "openai-endpoint"
+
+[[plugin.settings.upstreams]]
+name = "ollama"
+url = "http://127.0.0.1:11434/v1"
+
+[[plugin.settings.upstreams]]
+name = "vllm"
+url = "http://127.0.0.1:8000/v1"
+```
+
+Give each upstream a unique `name`. Mesh discovers the available models at each
+URL and serves them through the same OpenAI API.
+
 Merge into an existing `[runtime]` section and existing `openai-endpoint` entry;
 do not append duplicate tables. No `[[models]]` entry is needed for the provider.
 `on_demand` avoids eagerly loading configured native models; it does not disable
@@ -187,7 +206,7 @@ in use when config contains a `command` override. Check that absolute path and
 the startup handshake too; remove the override when switching back to a
 compatible released package.
 
-Restart your own Mesh instance after changing the plugin URL. If the provider is
+Restart your Mesh instance after changing the upstream configuration. If the provider is
 in Docker or on another host, `127.0.0.1` means the Mesh process's own network
 namespace, not that other host/container.
 
@@ -231,8 +250,8 @@ tar -czf dist/openai-endpoint-local.tar.gz -C dist openai-endpoint
 mesh-llm plugins install --archive dist/openai-endpoint-local.tar.gz --name openai-endpoint
 ```
 
-The plugin defaults to `http://localhost:8000/v1` when neither the settings
-nor the legacy launch environment supplies a URL.
+The plugin defaults to `http://localhost:8000/v1` when the settings and legacy
+launch environment supply no upstreams.
 
 ## Development checks
 

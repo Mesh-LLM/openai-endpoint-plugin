@@ -1,10 +1,11 @@
 mod endpoint_settings;
 
 use anyhow::{Context, Result};
+use endpoint_settings::Upstream;
 use mesh_llm_plugin::{
-    Plugin, PluginContext, PluginError, PluginInitializeRequest, PluginMetadata, PluginResult,
-    PluginRuntime, PluginStartupPolicy, SimplePlugin, async_trait, capability, plugin_server_info,
-    proto,
+    DeclarativePluginBuilder, Plugin, PluginContext, PluginError, PluginInitializeRequest,
+    PluginMetadata, PluginResult, PluginRuntime, PluginStartupPolicy, SimplePlugin, async_trait,
+    capability, inference, plugin_server_info, proto,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -19,39 +20,40 @@ fn base_url() -> String {
         .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
 }
 
-fn build_plugin(name: String, base_url: String) -> mesh_llm_plugin::SimplePlugin {
-    let health_url = base_url.clone();
-
-    mesh_llm_plugin::plugin! {
-        metadata: PluginMetadata::new(
-            name.clone(),
+fn build_plugin(name: String, upstreams: Vec<Upstream>) -> SimplePlugin {
+    let schema = endpoint_settings::schema(&name);
+    let metadata = PluginMetadata::new(
+        name,
+        VERSION,
+        plugin_server_info(
+            "mesh-openai-endpoint",
             VERSION,
-            plugin_server_info(
-                "mesh-openai-endpoint",
-                VERSION,
-                "External Model Endpoint",
-                "Routes inference to an external OpenAI-compatible server (vLLM, TGI, Ollama, etc.).",
-                Some(
-                    "Set url under [plugin.settings] to point at a server \
-                     that speaks the OpenAI /v1/chat/completions API.",
-                ),
+            "External Model Endpoint",
+            "Routes inference to external OpenAI-compatible servers (vLLM, TGI, Ollama, etc.).",
+            Some(
+                "Configure one url under [plugin.settings] or add [[plugin.settings.upstreams]] blocks.",
             ),
         ),
-        startup_policy: PluginStartupPolicy::Any,
-        provides: [
-            capability("endpoint:inference"),
-            capability("endpoint:inference/openai_compatible"),
-        ],
-        config: [endpoint_settings::url_schema(&name)],
-        inference: [
-            mesh_llm_plugin::inference::openai_http(PLUGIN_ID, base_url.clone())
-                .managed_by_plugin(false),
-        ],
-        health: move |_context| {
-            let health_url = health_url.clone();
-            Box::pin(async move { Ok(format!("base_url={health_url}")) })
-        },
+    );
+    let health = match upstreams.as_slice() {
+        [upstream] => format!("base_url={}", upstream.url),
+        _ => format!("upstreams={}", upstreams.len()),
+    };
+
+    let mut builder = DeclarativePluginBuilder::new(metadata)
+        .startup_policy(PluginStartupPolicy::Any)
+        .provide(capability("endpoint:inference"))
+        .provide(capability("endpoint:inference/openai_compatible"))
+        .config_item(schema);
+    for upstream in upstreams {
+        builder = builder.inference_item(
+            inference::openai_http(upstream.name, upstream.url).managed_by_plugin(false),
+        );
     }
+    builder.build().with_health(move |_context| {
+        let health = health.clone();
+        Box::pin(async move { Ok(health) })
+    })
 }
 
 #[derive(Clone)]
@@ -101,12 +103,10 @@ impl Plugin for EndpointPlugin {
                 "endpoint is already initialized",
             ));
         }
-        let url = endpoint_settings::configured_url(&request.settings_json)
-            .map_err(|error| PluginError::invalid_request(error.to_string()))?;
-        self.plugin = Some(build_plugin(
-            self.name.clone(),
-            url.unwrap_or_else(base_url),
-        ));
+        let upstreams = endpoint_settings::configured_upstreams(&request.settings_json)
+            .map_err(|error| PluginError::invalid_request(format!("{error:#}")))?
+            .unwrap_or_else(|| vec![Upstream::single(base_url())]);
+        self.plugin = Some(build_plugin(self.name.clone(), upstreams));
         Ok(())
     }
 
@@ -174,7 +174,7 @@ mod tests {
         // The published 0.1.2 adapter used protocol 2 and could install but not
         // initialize on Mesh 0.76. Updating the SDK must preserve this contract.
         assert_eq!(mesh_llm_plugin::PROTOCOL_VERSION, 3);
-        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url());
+        let plugin = build_plugin(PLUGIN_ID.to_string(), vec![Upstream::single(base_url())]);
         assert_eq!(plugin.plugin_id(), "openai-endpoint");
         let info = serde_json::to_value(plugin.server_info()).expect("server info");
         assert_eq!(info["serverInfo"]["title"], "External Model Endpoint");
@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn manifest_declares_external_openai_endpoint() {
-        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url());
+        let plugin = build_plugin(PLUGIN_ID.to_string(), vec![Upstream::single(base_url())]);
         let manifest = plugin.manifest().expect("manifest");
 
         assert!(
@@ -203,7 +203,10 @@ mod tests {
         }
 
         let base_url = base_url();
-        let plugin = build_plugin(PLUGIN_ID.to_string(), base_url.clone());
+        let plugin = build_plugin(
+            PLUGIN_ID.to_string(),
+            vec![Upstream::single(base_url.clone())],
+        );
         let manifest = plugin.manifest().context("plugin manifest")?;
         let endpoint = manifest
             .endpoints
