@@ -31,7 +31,7 @@ Start your provider, install the plugin, set its URL once in
 name = "openai-endpoint"
 
 [plugin.settings]
-url = "http://127.0.0.1:11434/v1"
+url = "http://127.0.0.1:11434/v1" # an Ollama server's OpenAI base URL
 ```
 
 ```sh
@@ -40,24 +40,43 @@ mesh-llm serve
 ```
 
 Mesh then exposes its own OpenAI-compatible API at
-`http://127.0.0.1:9337/v1`. [Share an existing server](/getting-started/)
-walks through setup and verification. See [Multiple upstreams](/configuration/#multiple-upstreams)
+`http://127.0.0.1:9337/v1`. This example requires a host that passes plugin
+settings at initialization and an archive with `plugin-manifest.json`.
+[Share an existing server](/getting-started/) walks through installation,
+provider choices, and verification. See [Multiple upstreams](/configuration/#multiple-upstreams)
 to share several servers through the same Mesh API.
 
 ## What the plugin does internally
 
-At startup, Mesh sends `[plugin.settings]` to the adapter over plugin
-protocol 3. The adapter validates the settings and returns one OpenAI-compatible
-inference endpoint per URL. Mesh probes `/v1/models` at each URL and sends chat
-completions directly to the endpoint that serves the requested model.
+`src/main.rs` calls `run_main()` in `src/lib.rs`, which starts the Tokio
+runtime and runs the adapter over plugin protocol 3. At initialization, the
+adapter:
+
+1. Reads `url` or `upstreams` from the host's plugin settings and
+   validates them. If neither is set, the adapter checks the legacy
+   `MESH_LLM_PLUGIN_URL` environment variable and then uses
+   `http://localhost:8000/v1`.
+2. Declares the plugin: metadata (title **External Model Endpoint**), startup
+   policy `Any`, the `endpoint:inference` and
+   `endpoint:inference/openai_compatible` capabilities, the settings schema,
+   and one `openai_http` inference endpoint per upstream with
+   `managed_by_plugin(false)`, because the upstream servers are not the
+   plugin's to manage.
+3. Registers a health hook that reports `base_url=<url>` for one upstream, or
+   `upstreams=<count>` for several.
+
+Mesh probes `/v1/models` at each upstream and routes chat completions directly
+to the endpoint that serves the requested model; the adapter never proxies
+inference traffic. If the runtime errors, the process prints the error and
+exits non-zero.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `plugin.toml` | Plugin manifest: name, version, description, and the command the host launches. |
-| `src/endpoint_settings.rs` | Package schema and upstream settings validation. |
-| `src/lib.rs` | Endpoint registration, the plugin runtime, and the opt-in llama.cpp e2e test. |
+| `src/lib.rs` | Plugin initialization, endpoint registration, and the opt-in llama.cpp end-to-end test. |
+| `src/endpoint_settings.rs` | Package schema, upstream settings validation, and the package manifest. |
 | `src/main.rs` | Binary entrypoint and exit code handling. |
 | `tests/host_protocol.rs` | Drives a real protocol-3 handshake against the executable over a Unix socket. |
 | `.github/workflows/ci.yml` | Formatting, Clippy, tests, and builds on five OS targets, plus a llama.cpp end-to-end job. |

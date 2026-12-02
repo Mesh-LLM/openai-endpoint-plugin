@@ -43,7 +43,7 @@ export default async function RootLayout({
         <Layout
           navbar={navbar}
           pageMap={await getPageMap()}
-          docsRepositoryBase="https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/main/docs-site/content"
+          docsRepositoryBase="https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/main/docs-site"
           editLink="Edit this page on GitHub"
           feedback={{ content: "Question or correction? Open an issue →" }}
         >

@@ -27,6 +27,12 @@ name = "openai-endpoint"
 url = "http://127.0.0.1:11434/v1"
 ```
 
+Mesh passes `[plugin.settings]` to the adapter at initialization. The adapter
+trims and validates `url` as an absolute HTTP or HTTPS URL with a host. Use
+HTTP for inference forwarding. See [Settings and defaults](#settings-and-defaults)
+for the fallback when no URL is set, and [Install and build](/getting-started/install/)
+for host and package requirements.
+
 ## Multiple upstreams
 
 Replace the single `[plugin.settings].url` with one
@@ -64,7 +70,7 @@ command = "/absolute/path/to/openai-endpoint/target/release/openai-endpoint"
 ```
 
 Put `command` next to `name` in the same `[[plugin]]` entry, before the
-settings tables. Keep the binary in place while it is
+settings tables. Use one `[[plugin]]` entry for the adapter. Keep the binary in place while it is
 configured. Note that `mesh-llm plugins info openai-endpoint` describes the
 installed package, which may not be the executable actually in use while an
 override is set.
@@ -87,9 +93,12 @@ override is set.
 - `runtime.mode = "on_demand"` avoids eagerly loading configured native
   models; it does not disable native-runtime initialization or future native
   serving. Explicit `--model` or `--gguf` arguments still request loading.
+- No `[[models]]` entry is needed for the provider's models — Mesh discovers
+  them from each upstream's `/v1/models`.
 - Restart your Mesh instance after changing upstream settings.
-- If the provider is in Docker or on another host, `127.0.0.1` means the Mesh
-  process's own network namespace, not that other host or container.
+- Use an address reachable from the Mesh process. See
+  [Routing loops and wrong hosts](/troubleshooting/#routing-loops-and-wrong-hosts)
+  for loopback and Docker examples.
 
 ## Settings and defaults
 

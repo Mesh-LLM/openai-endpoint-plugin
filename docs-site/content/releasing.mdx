@@ -34,29 +34,34 @@ Push a `v*` tag — or dispatch the Release workflow with a version input — an
 
 | Target | Runner | Archive |
 | --- | --- | --- |
-| `linux-x86_64` | `ubuntu-latest` | `.tar.gz` |
-| `linux-aarch64` | `ubuntu-24.04-arm` | `.tar.gz` |
-| `macos-aarch64` | `macos-14` | `.tar.gz` |
-| `windows-x86_64` | `windows-latest` | `.zip` |
-| `windows-aarch64` | `windows-11-arm` | `.zip` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-latest` | `.tar.gz` |
+| `aarch64-unknown-linux-gnu` | `ubuntu-24.04-arm` | `.tar.gz` |
+| `aarch64-apple-darwin` | `macos-14` | `.tar.gz` |
+| `x86_64-pc-windows-msvc` | `windows-latest` | `.zip` |
+| `aarch64-pc-windows-msvc` | `windows-11-arm` | `.zip` |
 
 Each target uploads two archives, following the same contract as
 `Mesh-LLM/blackboard`: a stable-named one
 (`openai-endpoint-<target>.tar.gz` or `.zip`) and a versioned one
 (`openai-endpoint-<version>-<target>.…`). Both contain
-`openai-endpoint/openai-endpoint` (`.exe` on Windows) and
-`openai-endpoint/plugin.toml`, plus `openai-endpoint/plugin-manifest.json` for
-settings validation. The publish job attaches every archive to the GitHub release.
+the executable (`openai-endpoint.exe` on Windows), `plugin.toml`, and
+`plugin-manifest.json` in the `openai-endpoint/` directory. Mesh reads the
+package manifest for the plugin's configuration schema. The publish job
+attaches every archive to the GitHub release.
 
 ## Checklist for a release
 
-1. Bump `version` in `plugin.toml` and `Cargo.toml` together (both are 0.2.0
-   today).
-2. If you updated the `mesh-llm-plugin` SDK pin, re-check the protocol
-   contract against the target Mesh release before tagging — the tests in
-   `src/lib.rs` and `tests/host_protocol.rs` are the gate.
-3. Tag and push: `git tag v0.2.1 && git push origin v0.2.1` (or dispatch the
-   workflow with the version input).
-4. Watch the Release workflow; all five targets must go green.
-5. Confirm the release page lists both archive names per target, then update
+1. Bump `version` in `plugin.toml` and `Cargo.toml` together. Run
+   `cargo update --workspace` to refresh `Cargo.lock`, then verify with
+   `cargo build --release --locked`.
+2. If you updated the `mesh-llm-plugin` SDK pin, run `cargo test --locked`
+   and re-check the protocol contract against the target Mesh release.
+3. Commit `plugin.toml`, `Cargo.toml`, and `Cargo.lock` together before
+   triggering the release.
+4. Tag the release commit and push the tag, for example
+   `git tag v0.2.1 && git push origin v0.2.1`. For a manual release, push the
+   release commit first and dispatch the Release workflow on the ref pointing
+   to that commit, with the matching `version` input.
+5. Watch the Release workflow until all five targets succeed.
+6. Confirm the release page lists both archive names per target, then update
    the compatibility notes in the repository `README.md` and this site.
