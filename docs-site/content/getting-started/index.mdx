@@ -47,10 +47,10 @@ mesh-llm plugins install openai-endpoint
 ```
 
 Install an archive that includes `plugin-manifest.json` before using the
-settings below. If the published release predates plugin-owned settings,
+settings below. If the published release predates plugin-owned settings or upstreams,
 [build and install an archive from source](/getting-started/install/#build-from-source).
 
-## 3. Set the URL once
+## 3. Configure your upstream
 
 Create `~/.mesh-llm/config.toml` if absent, or edit your existing file. For
 Ollama:
@@ -66,10 +66,10 @@ name = "openai-endpoint"
 url = "http://127.0.0.1:11434/v1"
 ```
 
-For vLLM or LM Studio change **only the URL** to the value from the table.
-Merge into an existing `[runtime]` section and existing `openai-endpoint`
-entry — do not append duplicate tables. No `[[models]]` entry is needed for
-the provider: Mesh discovers its models from the upstream's `/v1/models`.
+For vLLM or LM Studio, use the corresponding URL from the table. To share
+more than one server, use the [multiple-upstream example](/configuration/#multiple-upstreams).
+Reuse your existing `[runtime]` section and `openai-endpoint` entry. Mesh
+discovers each provider’s models directly from its `/v1/models`.
 
 ## 4. Serve and check
 

@@ -8,6 +8,29 @@ use tokio::{net::UnixListener, process::Command, time::timeout};
 
 #[tokio::test]
 async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
+    assert_registered_endpoints(
+        r#"{"url":"http://127.0.0.1:8001/v1"}"#,
+        &[("openai-endpoint", "http://127.0.0.1:8001/v1")],
+    )
+    .await
+}
+
+#[tokio::test]
+async fn executable_registers_multiple_configured_upstreams() -> Result<()> {
+    assert_registered_endpoints(
+        r#"{"upstreams":[
+            {"name":"ollama","url":"http://127.0.0.1:11434/v1"},
+            {"name":" vllm ","url":" http://127.0.0.1:8000/v1 "}
+        ]}"#,
+        &[
+            ("ollama", "http://127.0.0.1:11434/v1"),
+            ("vllm", "http://127.0.0.1:8000/v1"),
+        ],
+    )
+    .await
+}
+
+async fn assert_registered_endpoints(settings_json: &str, expected: &[(&str, &str)]) -> Result<()> {
     // Keep the socket path short enough for macOS, regardless of checkout path.
     let directory = tempfile::Builder::new().prefix("ep-").tempdir_in("/tmp")?;
     let socket = directory.path().join("host.sock");
@@ -35,7 +58,7 @@ async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
                         host_version: "0.76.0".into(),
                         host_info_json: "{}".into(),
                         mesh_visibility: proto::MeshVisibility::Private as i32,
-                        settings_json: r#"{"url":"http://127.0.0.1:8001/v1"}"#.into(),
+                        settings_json: settings_json.into(),
                         ..Default::default()
                     },
                 )),
@@ -57,16 +80,12 @@ async fn executable_initializes_with_mesh_076_protocol() -> Result<()> {
             "changed install identity"
         );
         let manifest = init.manifest.context("missing manifest")?;
-        anyhow::ensure!(
-            manifest.endpoints.len() == 1,
-            "expected one external endpoint"
-        );
-        let endpoint = &manifest.endpoints[0];
-        anyhow::ensure!(
-            endpoint.address.as_deref() == Some("http://127.0.0.1:8001/v1"),
-            "configured endpoint URL was not propagated"
-        );
-        anyhow::ensure!(!endpoint.managed_by_plugin, "must not manage the upstream");
+        assert_eq!(manifest.endpoints.len(), expected.len());
+        for (endpoint, (name, url)) in manifest.endpoints.iter().zip(expected) {
+            assert_eq!(endpoint.endpoint_id, *name);
+            assert_eq!(endpoint.address.as_deref(), Some(*url));
+            assert!(!endpoint.managed_by_plugin);
+        }
         Ok::<_, anyhow::Error>(())
     })
     .await;

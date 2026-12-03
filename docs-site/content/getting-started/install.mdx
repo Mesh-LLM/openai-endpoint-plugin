@@ -9,16 +9,18 @@ description: Install a protocol-compatible release, update an existing install, 
 
 The configuration in this guide requires a **plugin protocol 3** Mesh host
 that passes plugin settings at initialization and an installed adapter archive
-that includes `plugin-manifest.json`.
+that includes `plugin-manifest.json`. For multiple upstreams, that
+`plugin-manifest.json` must declare `upstreams`.
 
 ```sh
 mesh-llm plugins install openai-endpoint
 ```
 
 This command selects the latest published release. If its archive lacks
-`plugin-manifest.json`, [build from source](#build-from-source) to use the
-settings in this guide. For an older Mesh host, choose a matching release and
-follow its configuration guide. The published [v0.2.0 release](https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/v0.2.0#compatibility)
+`plugin-manifest.json`, or its manifest does not declare `upstreams`,
+[build from source](#build-from-source) to use the settings in this guide. For
+an older Mesh host, choose a matching release and follow its configuration
+guide. The published [v0.2.0 release](https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/v0.2.0#compatibility)
 targets Mesh 0.76.0 and predates plugin-owned URL settings. Adapter
 [0.1.2](https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/0.1.2) uses
 protocol 2.
@@ -50,8 +52,8 @@ mesh-llm plugins install --archive dist/openai-endpoint-local.tar.gz --name open
 ```
 
 If you had a `command` override for a previous source build, remove it to use
-the installed package and restart Mesh. Then set the URL under
-[`[plugin.settings]`](/configuration/#the-base-url).
+the installed package and restart Mesh. Then follow the
+[configuration example](/configuration/) for one or more servers.
 
 ## Development checks
 

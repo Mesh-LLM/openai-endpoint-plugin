@@ -5,8 +5,8 @@ description: Every option the openai-endpoint plugin accepts, with defaults and 
 
 # Configuration
 
-The adapter has one purpose — publish a base URL — and correspondingly few
-options.
+Use one `openai-endpoint` plugin entry to share one or more OpenAI-compatible
+servers through Mesh’s OpenAI API.
 
 ## Where options live
 
@@ -15,9 +15,9 @@ description, and the command the host launches (`openai-endpoint`). The
 install/config identifier stays `openai-endpoint` so existing configs and
 package lookups do not break; the display name is **External Model Endpoint**.
 
-## The base URL
+## One server
 
-Set it in the plugin entry of `~/.mesh-llm/config.toml`:
+Set `url` under `[plugin.settings]` in `~/.mesh-llm/config.toml`.
 
 ```toml
 [[plugin]]
@@ -29,15 +29,36 @@ url = "http://127.0.0.1:11434/v1"
 
 Mesh passes `[plugin.settings]` to the adapter at initialization. The adapter
 trims and validates `url` as an absolute HTTP or HTTPS URL with a host. Use
-HTTP for inference forwarding. If `url` is omitted, the adapter falls back to
-an existing nonempty `MESH_LLM_PLUGIN_URL` environment variable, then to
-`http://localhost:8000/v1`. For a new installation, set `url` in the plugin
-settings. See [Install and build](/getting-started/install/) for host and
-package requirements.
+HTTP for inference forwarding. See [Settings and defaults](#settings-and-defaults)
+for the fallback when no URL is set, and [Install and build](/getting-started/install/)
+for host and package requirements.
 
-Include the path the server actually serves its OpenAI API on — for Ollama
-that is `/v1`, not its native `/api`; if the server mounts the API under a
-prefix, include the prefix.
+## Multiple upstreams
+
+Replace the single `[plugin.settings].url` with one
+`[[plugin.settings.upstreams]]` block per server. Each block requires a
+unique `name` and a base `url`.
+
+```toml
+[[plugin]]
+name = "openai-endpoint"
+
+[[plugin.settings.upstreams]]
+name = "ollama"
+url = "http://127.0.0.1:11434/v1"
+
+[[plugin.settings.upstreams]]
+name = "vllm"
+url = "http://127.0.0.1:8000/v1"
+```
+
+Mesh sends the settings to the adapter at initialization. The adapter
+registers one endpoint per upstream and Mesh discovers models from each
+upstream’s `/v1/models`. Use a model ID returned by Mesh’s own `/v1/models`
+when sending requests.
+
+Use HTTP base URLs and include the path where each server serves its OpenAI
+API. For Ollama, use `/v1`. Include any custom path prefix your server uses.
 
 ## The command override
 
@@ -48,8 +69,8 @@ the installed package:
 command = "/absolute/path/to/openai-endpoint/target/release/openai-endpoint"
 ```
 
-Put `command` directly under `[[plugin]]`, alongside `name` and before the
-`[plugin.settings]` table. Use one `[[plugin]]` entry for the adapter. Keep the binary in place while it is
+Put `command` next to `name` in the same `[[plugin]]` entry, before the
+settings tables. Use one `[[plugin]]` entry for the adapter. Keep the binary in place while it is
 configured. Note that `mesh-llm plugins info openai-endpoint` describes the
 installed package, which may not be the executable actually in use while an
 override is set.
@@ -64,10 +85,8 @@ override is set.
   `managed_by_plugin(false)` in `src/lib.rs`: Mesh never starts, stops, or
   downloads models for your provider, and the endpoint is not advertised as
   plugin-managed.
-- **Plugin id, capabilities, and protocol.** The `plugin!` declaration pins
-  the id `openai-endpoint`, the `endpoint:inference` and
-  `endpoint:inference/openai_compatible` capabilities, startup policy `Any`,
-  and plugin protocol 3.
+- **Plugin identity and protocol.** The adapter registers as `openai-endpoint`
+  and uses plugin protocol 3.
 
 ## Runtime tips
 
@@ -75,8 +94,20 @@ override is set.
   models; it does not disable native-runtime initialization or future native
   serving. Explicit `--model` or `--gguf` arguments still request loading.
 - No `[[models]]` entry is needed for the provider's models — Mesh discovers
-  them from the upstream's `/v1/models`.
-- Restart your Mesh instance after changing the plugin URL.
+  them from each upstream's `/v1/models`.
+- Restart your Mesh instance after changing upstream settings.
 - Use an address reachable from the Mesh process. See
   [Routing loops and wrong hosts](/troubleshooting/#routing-loops-and-wrong-hosts)
   for loopback and Docker examples.
+
+## Settings and defaults
+
+| Setting | Accepted value |
+| --- | --- |
+| `[plugin.settings].url` | A single base URL. |
+| `[[plugin.settings.upstreams]]` | One or more entries. Each needs a non-empty, unique `name` and a base `url`. |
+
+Choose one of the two forms. Without either setting, the adapter reads
+the legacy `MESH_LLM_PLUGIN_URL` environment variable, then defaults to
+`http://localhost:8000/v1` if that variable is unset or blank. For host and
+adapter requirements, see [Install and build](/getting-started/install/).

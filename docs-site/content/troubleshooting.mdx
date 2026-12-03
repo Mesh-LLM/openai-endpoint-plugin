@@ -7,10 +7,9 @@ description: Protocol mismatches, HTTPS upstreams, missing models, and other fai
 
 ## Startup says "uses protocol 2, host uses 3"
 
-The adapter and host releases are incompatible, even though installation
-succeeded. Use a protocol-3 build (0.2.0) on Mesh 0.76.0; retain adapter 0.1.2
-for protocol-2 hosts. Do not bypass the handshake, and do not repeatedly
-reinstall 0.1.2 on a protocol-3 host. See
+The adapter and host use different plugin protocol versions. Install a
+protocol-3 adapter for a protocol-3 host. The settings examples also require
+a Mesh host that passes `[plugin.settings]` at startup. See
 [Install and build](/getting-started/install/).
 
 ## The plugin is healthy but my model is missing
@@ -32,6 +31,14 @@ order:
 4. A completion using the exact listed `id` — a model listing alone does not
    prove generation; loading failures or a missing chat template can still
    fail.
+
+## Mesh rejects the upstream configuration
+
+Use a unique, non-empty `name` and a `url` in every
+`[[plugin.settings.upstreams]]` block. When using these blocks, remove any
+single `[plugin.settings].url` setting. If Mesh reports `upstreams` as an
+unknown setting, check the installed adapter package’s `plugin-manifest.json`.
+See [Multiple upstreams](/configuration/#multiple-upstreams).
 
 ## An https:// upstream
 
@@ -57,7 +64,7 @@ or authentication on an existing shared provider.
 - Use `mesh-llm serve` on the machine sharing the endpoint. `mesh-llm client`
   consumes a mesh; it does not advertise the machine as an inference host, and
   the consumer machine needs no plugin install.
-- Restart your own Mesh instance after changing the plugin URL.
+- Restart Mesh after changing upstream settings.
 
 ## Sharing, not splitting
 
