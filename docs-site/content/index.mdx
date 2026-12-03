@@ -1,0 +1,87 @@
+---
+title: Mesh openai-endpoint plugin
+description: Route mesh-llm inference to an external OpenAI-compatible server.
+---
+
+# Introducing the openai-endpoint plugin
+
+The `openai-endpoint` plugin — displayed as **External Model Endpoint** —
+connects an already-running OpenAI-compatible server such as vLLM, TGI,
+Ollama, LM Studio, or Lemonade Server to
+[Mesh](https://github.com/Mesh-LLM/mesh-llm). It is a small Rust adapter: the
+Mesh host launches it, it registers your server's base URL as an endpoint, and
+Mesh forwards inference requests directly to that server.
+
+"OpenAI-compatible" describes the API format; it does not mean the service is
+operated by OpenAI. The local recipes in these docs need no OpenAI account or
+API key.
+
+Mesh starts the adapter process, **not** your model server. Your provider
+keeps managing its own process, models, and GPU memory; stopping Mesh does not
+stop it, and attaching a URL does not split the provider's model across Mesh
+GPUs or turn it into a Mesh layer package.
+
+## The shortest useful example
+
+Start your provider, install the plugin, set its URL once in
+`~/.mesh-llm/config.toml`, then serve:
+
+```toml
+[[plugin]]
+name = "openai-endpoint"
+
+[plugin.settings]
+url = "http://127.0.0.1:11434/v1" # an Ollama server's OpenAI base URL
+```
+
+```sh
+mesh-llm plugins install openai-endpoint
+mesh-llm serve
+```
+
+Mesh then exposes its own OpenAI-compatible API at
+`http://127.0.0.1:9337/v1`. This example requires a host that passes plugin
+settings at initialization and an archive with `plugin-manifest.json`.
+[Share an existing server](/getting-started/) walks through installation,
+provider choices, and verification.
+
+## What the plugin does internally
+
+`src/main.rs` calls `run_main()` in `src/lib.rs`, which starts the Tokio
+runtime and runs the adapter over plugin protocol 3. At initialization, the
+adapter:
+
+1. Reads `url` from the host's plugin settings. If it is omitted, the adapter
+   checks the legacy `MESH_LLM_PLUGIN_URL` environment variable and then uses
+   `http://localhost:8000/v1`.
+2. Declares the plugin with the `plugin!` macro: metadata (title
+   **External Model Endpoint**), startup policy `Any`, the
+   `endpoint:inference` and `endpoint:inference/openai_compatible`
+   capabilities, and one inference provider — `openai_http` pointed at the
+   configured base URL with `managed_by_plugin(false)`, because the upstream
+   server is not the plugin's to manage.
+3. Registers a health hook that reports `base_url=<url>`.
+
+Mesh probes the upstream's `/v1/models` and routes chat completions to it
+directly; the adapter never proxies inference traffic. If the runtime errors,
+the process prints the error and exits non-zero.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `plugin.toml` | Plugin manifest: name, version, description, and the command the host launches. |
+| `src/lib.rs` | Plugin initialization, the `plugin!` declaration, and the opt-in llama.cpp end-to-end test. |
+| `src/endpoint_settings.rs` | The URL schema, validation, and package manifest. |
+| `src/main.rs` | Binary entrypoint and exit code handling. |
+| `tests/host_protocol.rs` | Drives a real protocol-3 handshake against the executable over a Unix socket. |
+| `.github/workflows/ci.yml` | Formatting, Clippy, tests, and builds on five OS targets, plus a llama.cpp end-to-end job. |
+| `.github/workflows/release.yml` | Tagged release builds publishing archives for five targets. |
+
+## Learn
+
+- [Share an existing server](/getting-started/)
+- [Install and build](/getting-started/install/)
+- [Configuration](/configuration/)
+- [Troubleshooting](/troubleshooting/)
+- [Releasing](/releasing/)

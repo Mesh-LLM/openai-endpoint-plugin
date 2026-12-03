@@ -1,0 +1,70 @@
+---
+title: Install and build
+description: Install a protocol-compatible release, update an existing install, or build from source.
+---
+
+# Install and build
+
+## Compatibility first
+
+The configuration in this guide requires a **plugin protocol 3** Mesh host
+that passes plugin settings at initialization and an installed adapter archive
+that includes `plugin-manifest.json`.
+
+```sh
+mesh-llm plugins install openai-endpoint
+```
+
+This command selects the latest published release. If its archive lacks
+`plugin-manifest.json`, [build from source](#build-from-source) to use the
+settings in this guide. For an older Mesh host, choose a matching release and
+follow its configuration guide. The published [v0.2.0 release](https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/v0.2.0#compatibility)
+targets Mesh 0.76.0 and predates plugin-owned URL settings. Adapter
+[0.1.2](https://github.com/Mesh-LLM/openai-endpoint-plugin/tree/0.1.2) uses
+protocol 2.
+
+## Prebuilt release archives
+
+GitHub releases package archives using the same contract as
+`Mesh-LLM/blackboard`: a stable-named archive
+(`openai-endpoint-<target>.tar.gz` or `.zip`) plus a versioned one
+(`openai-endpoint-<version>-<target>.…`) for each of five targets. Each
+new archive built by the current release workflow contains the binary,
+`plugin.toml`, and `plugin-manifest.json`. See [Releasing](/releasing/) for the
+current target list and archive names.
+
+## Build from source
+
+Build and install a local archive on macOS or Linux so Mesh can load the
+package schema:
+
+```sh
+git clone --branch main https://github.com/Mesh-LLM/openai-endpoint-plugin.git
+cd openai-endpoint-plugin
+cargo build --release --locked
+mkdir -p dist/openai-endpoint
+cp target/release/openai-endpoint plugin.toml dist/openai-endpoint/
+dist/openai-endpoint/openai-endpoint --print-package-manifest > dist/openai-endpoint/plugin-manifest.json
+tar -czf dist/openai-endpoint-local.tar.gz -C dist openai-endpoint
+mesh-llm plugins install --archive dist/openai-endpoint-local.tar.gz --name openai-endpoint
+```
+
+If you had a `command` override for a previous source build, remove it to use
+the installed package and restart Mesh. Then set the URL under
+[`[plugin.settings]`](/configuration/#the-base-url).
+
+## Development checks
+
+```sh
+cargo build --release --locked
+cargo test --locked
+cargo clippy --all-targets --locked -- -D warnings
+cargo fmt --all -- --check
+```
+
+These mirror `.github/workflows/ci.yml`. The `e2e_llama_server_answers_openai_requests`
+test is opt-in. Set `OPENAI_ENDPOINT_E2E=1` and point `MESH_LLM_PLUGIN_URL` at
+a live OpenAI-compatible server (the default is `http://localhost:8000/v1`).
+The test makes up to 60 requests to `/v1/models`, with a one-second delay
+between attempts, then posts a non-streaming chat completion and expects
+non-empty content.

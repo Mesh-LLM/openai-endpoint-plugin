@@ -1,0 +1,75 @@
+---
+title: Troubleshooting
+description: Protocol mismatches, HTTPS upstreams, missing models, and other failure modes.
+---
+
+# Troubleshooting
+
+## Startup says "uses protocol 2, host uses 3"
+
+The adapter and host releases are incompatible, even though installation
+succeeded. Use a protocol-3 build (0.2.0) on Mesh 0.76.0; retain adapter 0.1.2
+for protocol-2 hosts. Do not bypass the handshake, and do not repeatedly
+reinstall 0.1.2 on a protocol-3 host. See
+[Install and build](/getting-started/install/).
+
+## The plugin is healthy but my model is missing
+
+Plugin-process health and upstream readiness are separate. Check in this
+order:
+
+1. `mesh-llm plugins info openai-endpoint` — correct install, version, and
+   executable? Remember that a `command` override means the configured binary
+   may not be the installed package; check the absolute path and the startup
+   handshake, and remove the override when switching back to a released
+   package.
+2. Provider `BASE_URL/models` — reachable **from the serving node**? Expect
+   HTTP 200 with a nonempty `data` array of model ids. A 401/403 indicates
+   authentication, a 404 often means a wrong base path, and connection refused
+   usually means a wrong port or a stopped server.
+3. Mesh's `http://127.0.0.1:9337/v1/models` — allow time for health checks
+   and discovery.
+4. A completion using the exact listed `id` — a model listing alone does not
+   prove generation; loading failures or a missing chat template can still
+   fail.
+
+## An https:// upstream
+
+This forwarding path requires HTTP. A direct `https://` upstream is not
+supported, even when the HTTPS model-health probe succeeds — discovery may
+pass and generation still fail. An HTTPS or protected provider needs a
+separately secured gateway exposing **loopback HTTP to Mesh** and handling
+upstream TLS and authentication for both model discovery and inference; that
+setup is outside this plugin and must be validated separately. Do not expose
+an unauthenticated gateway to your LAN or the internet, and do not disable TLS
+or authentication on an existing shared provider.
+
+## Routing loops and wrong hosts
+
+- Never point the plugin at Mesh's own `9337` endpoint — that creates a
+  routing loop.
+- `127.0.0.1` refers to the **Mesh process's** network namespace. If Mesh
+  runs on the Docker host and the provider publishes its port there with
+  `-p 127.0.0.1:11434:11434`, use `http://127.0.0.1:11434/v1`. For a provider
+  in a separate network namespace, loopback works only if its port is made
+  available on Mesh's loopback interface. Otherwise, use a reachable address
+  for the provider. See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+- Use `mesh-llm serve` on the machine sharing the endpoint. `mesh-llm client`
+  consumes a mesh; it does not advertise the machine as an inference host, and
+  the consumer machine needs no plugin install.
+- Restart your own Mesh instance after changing the plugin URL.
+
+## Sharing, not splitting
+
+Attaching an endpoint shares an existing inference server. vLLM, Ollama, and
+LM Studio retain their own execution and parallelism; the plugin does not
+convert their models into Mesh layer packages or distribute their weights.
+
+## What is validated — and what is not
+
+No blanket guarantee of streaming, tools, vision, or any named provider.
+Features depend on the provider, the model, and Mesh's routing path. The
+protocol-3 repair was validated on Mesh 0.76.0 with local archive installation
+and non-streaming HTTP-fixture requests through two processes on one Mac; the
+provider recipes are based on provider documentation, not live certification
+of every named provider, platform, streaming, or authentication mode.
