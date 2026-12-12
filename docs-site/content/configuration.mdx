@@ -107,7 +107,9 @@ override is set.
 | `[plugin.settings].url` | A single base URL. |
 | `[[plugin.settings.upstreams]]` | One or more entries. Each needs a non-empty, unique `name` and a base `url`. |
 
-Choose one of the two forms. Without either setting, the adapter reads
-the legacy `MESH_LLM_PLUGIN_URL` environment variable, then defaults to
-`http://localhost:8000/v1` if that variable is unset or blank. For host and
-adapter requirements, see [Install and build](/getting-started/install/).
+Choose one of the two forms. Without either setting, the adapter reads the
+legacy `MESH_LLM_PLUGIN_URL` environment variable. If that is also unset or
+blank there is no default upstream: the adapter starts but registers no
+capabilities and no endpoints, so Mesh has nothing to probe or route to and
+the plugin stays inert until you configure a URL. For host and adapter
+requirements, see [Install and build](/getting-started/install/).

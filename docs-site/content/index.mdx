@@ -54,16 +54,17 @@ adapter:
 
 1. Reads `url` or `upstreams` from the host's plugin settings and
    validates them. If neither is set, the adapter checks the legacy
-   `MESH_LLM_PLUGIN_URL` environment variable and then uses
-   `http://localhost:8000/v1`.
+   `MESH_LLM_PLUGIN_URL` environment variable. If that is unset too, there is
+   no default upstream and the adapter registers nothing.
 2. Declares the plugin: metadata (title **External Model Endpoint**), startup
-   policy `Any`, the `endpoint:inference` and
-   `endpoint:inference/openai_compatible` capabilities, the settings schema,
-   and one `openai_http` inference endpoint per upstream with
-   `managed_by_plugin(false)`, because the upstream servers are not the
-   plugin's to manage.
-3. Registers a health hook that reports `base_url=<url>` for one upstream, or
-   `upstreams=<count>` for several.
+   policy `Any`, the settings schema, and — only once an upstream is
+   configured — the `endpoint:inference` and
+   `endpoint:inference/openai_compatible` capabilities plus one `openai_http`
+   inference endpoint per upstream with `managed_by_plugin(false)`, because the
+   upstream servers are not the plugin's to manage.
+3. Registers a health hook that reports `base_url=<url>` for one upstream,
+   `upstreams=<count>` for several, or `unconfigured: ...` when there is no
+   upstream.
 
 Mesh probes `/v1/models` at each upstream and routes chat completions directly
 to the endpoint that serves the requested model; the adapter never proxies

@@ -33,8 +33,7 @@ pub(crate) fn schema(name: &str) -> PluginConfigSchemaBuilder {
         .label("Upstream URL")
         .description(
             "Base URL of a single OpenAI-compatible inference server. Use either url or upstreams.",
-        )
-        .default_value(&super::DEFAULT_BASE_URL);
+        );
     let upstream = config_object([
         config_object_property("name", config_string())
             .required(true)
@@ -97,7 +96,7 @@ fn validate_upstreams(mut upstreams: Vec<Upstream>) -> Result<Vec<Upstream>> {
     Ok(upstreams)
 }
 
-fn validate_url(raw: &str) -> Result<()> {
+pub(crate) fn validate_url(raw: &str) -> Result<()> {
     let parsed = url::Url::parse(raw).ok();
     if !parsed.is_some_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host()) {
         bail!("expected an absolute HTTP or HTTPS URL");
@@ -125,6 +124,8 @@ mod tests {
         let settings = package_manifest("test").config_schema.unwrap().settings;
         assert_eq!(settings[0].key, "url");
         assert_eq!(settings[1].key, "upstreams");
+        // No built-in upstream: an empty field must not silently point anywhere.
+        assert!(settings[0].default_json.is_none());
         let array = settings[1].value_schema.as_ref().unwrap();
         assert_eq!(array.kind, proto::PluginConfigValueKind::Array as i32);
         let item = array.items.as_ref().unwrap();
