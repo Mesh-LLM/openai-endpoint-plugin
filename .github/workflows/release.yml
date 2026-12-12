@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Existing release tag, for example v0.3.0"
+        description: "Release to publish, for example v0.3.1. Dispatch from main; the tag is created at main's head when it does not exist yet."
         required: true
         type: string
 
@@ -56,8 +56,55 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.version) || github.ref }}
+
+      - name: Check the release request
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Dispatch a release from main, not $REF"
+              exit 1
+            fi
+            tag="$INPUT_VERSION"
+          else
+            tag="$REF_NAME"
+          fi
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "::error::Release '$tag' must look like v0.3.1"; exit 1 ;;
+          esac
+          # The archives report the manifest versions, so a mismatched release
+          # would publish tags and checksums that describe something else.
+          expected="${tag#v}"
+          for manifest in plugin.toml Cargo.toml; do
+            declared="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' "$manifest" | head -n 1)"
+            if [ "$declared" != "$expected" ]; then
+              echo "::error::$manifest declares $declared but the release is $tag; bump the version in its own PR first"
+              exit 1
+            fi
+          done
+          # A dispatch builds the ref it ran on. Publish the tag only when it
+          # already names that commit, so a moved main cannot ship new code
+          # under an old tag that the catalog pins by digest.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if git fetch --no-tags origin "+refs/tags/$tag:refs/tags/$tag" >/dev/null 2>&1; then
+              tag_commit="$(git rev-parse "refs/tags/$tag^{commit}")"
+              head="$(git rev-parse HEAD)"
+              if [ "$tag_commit" != "$head" ]; then
+                echo "::error::Tag $tag already points at $tag_commit, not at $head; dispatch from the tagged commit or pick a new version"
+                exit 1
+              fi
+              echo "Tag $tag already points at this commit; this run republishes its release."
+            else
+              echo "Tag $tag does not exist yet; publishing creates it at this commit."
+            fi
+          fi
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -127,6 +174,7 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.version || github.ref_name }}
           name: ${{ github.event.inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: artifacts/*
           fail_on_unmatched_files: true
           overwrite_files: true
