@@ -54,7 +54,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       LLAMA_CPP_TAG: b9394
       MODEL_URL: https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q2_K.gguf
-      MESH_LLM_OPENAI_ENDPOINT_URL: http://127.0.0.1:8000/v1
+      MESH_LLM_PLUGIN_URL: http://127.0.0.1:8000/v1
       OPENAI_ENDPOINT_E2E: "1"
     steps:
       - name: Checkout
@@ -108,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           for _ in $(seq 1 60); do
-            if curl -fsS "$MESH_LLM_OPENAI_ENDPOINT_URL/models" >/dev/null; then
+            if curl -fsS "$MESH_LLM_PLUGIN_URL/models" >/dev/null; then
               exit 0
             fi
             sleep 1

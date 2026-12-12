@@ -250,8 +250,10 @@ tar -czf dist/openai-endpoint-local.tar.gz -C dist openai-endpoint
 mesh-llm plugins install --archive dist/openai-endpoint-local.tar.gz --name openai-endpoint
 ```
 
-The plugin defaults to `http://localhost:8000/v1` when the settings and legacy
-launch environment supply no upstreams.
+The plugin has no built-in upstream. With no `url`/`upstreams` settings and no
+legacy `MESH_LLM_PLUGIN_URL` launch variable it still starts, but declares no
+capabilities and no endpoints: Mesh has nothing to probe or route to, so the
+adapter produces no traffic until you configure a URL.
 
 ## Development checks
 
